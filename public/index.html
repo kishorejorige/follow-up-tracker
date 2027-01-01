@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Follow-ups</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:sans-serif;max-width:600px;margin:auto;padding:16px}
+input,button{font-size:16px;padding:10px;margin:4px 0;box-sizing:border-box}
+input{width:100%}
+li{margin:12px 0}
+.due{color:#d33;font-weight:bold}
+</style>
+<h1>Follow-ups</h1>
+<input id="key" type="password" placeholder="API key">
+<button id="load">Load</button>
+<p id="msg"></p>
+<ul id="list"></ul>
+<h2>Add</h2>
+<input id="title" placeholder="Task">
+<input id="email" type="email" placeholder="Lead email">
+<input id="date" type="date">
+<button id="add">Add follow-up</button>
+<script>
+const $ = id => document.getElementById(id);
+$('key').value = sessionStorage.getItem('key') || '';
+
+async function api(method, path, body) {
+  const res = await fetch('/api/tasks' + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-api-key': $('key').value },
+    body: body && JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) { $('msg').textContent = data.error; throw new Error(data.error); }
+  return data;
+}
+
+async function load() {
+  const tasks = await api('GET', '?completed=false');
+  sessionStorage.setItem('key', $('key').value);
+  const today = new Date().toLocaleDateString('en-CA');
+  const day = t => t.dueDate ? t.dueDate.slice(0, 10) : '';
+  tasks.sort((a, b) => (day(a) || '9999').localeCompare(day(b) || '9999'));
+  $('list').replaceChildren(...tasks.map(t => {
+    const li = document.createElement('li');
+    li.textContent = [t.title, t.leadEmail, day(t)].filter(Boolean).join(' · ') + ' ';
+    if (day(t) && day(t) <= today) li.className = 'due';
+    const done = document.createElement('button');
+    done.textContent = 'Done';
+    done.onclick = async () => { await api('PUT', '/' + t._id, { completed: true }); load(); };
+    li.append(done);
+    return li;
+  }));
+  $('msg').textContent = tasks.length + ' pending';
+}
+
+$('load').onclick = load;
+$('add').onclick = async () => {
+  await api('POST', '', { title: $('title').value, leadEmail: $('email').value, dueDate: $('date').value || undefined });
+  $('title').value = $('email').value = $('date').value = '';
+  load();
+};
+</script>
